@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>甲片称重排序分组工具</title>
+<style>
+*{box-sizing:border-box;}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f1f5f9;color:#0f172a;}
+.app{max-width:1400px;margin:0 auto;padding:16px;}
+h1{font-size:20px;margin:0 0 4px;}
+.sub{font-size:13px;color:#64748b;margin-bottom:16px;}
+.layout{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start;}
+@media(max-width:900px){.layout{grid-template-columns:1fr;}}
+.panel{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+h2{font-size:15px;margin:0 0 10px;color:#334155;}
+textarea{width:100%;height:170px;resize:vertical;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;}
+textarea:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
+.row{display:flex;gap:10px;margin-top:10px;}
+.field{flex:1;}
+label{display:block;font-size:12px;color:#64748b;margin-bottom:4px;}
+input[type=number]{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;font-size:14px;}
+input[type=number]:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
+button{border:none;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer;background:#e2e8f0;color:#0f172a;font-weight:500;transition:background .15s;}
+button:hover{background:#cbd5e1;}
+button.primary{background:#2563eb;color:#fff;width:100%;margin-top:12px;padding:11px;font-size:15px;}
+button.primary:hover{background:#1d4ed8;}
+.btns{display:flex;gap:8px;margin-top:8px;}
+.btns button{flex:1;}
+.hint{font-size:12px;color:#64748b;margin-top:10px;line-height:1.7;background:#f8fafc;border-radius:8px;padding:8px 10px;}
+.stat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.chip{background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:12px;color:#475569;}
+.chip b{color:#0f172a;}
+
+.grid{display:grid;gap:6px;}
+.cell{border-radius:8px;border:1.5px solid transparent;padding:5px 4px;text-align:center;cursor:pointer;transition:opacity .15s,transform .12s,outline .12s;background:#f8fafc;position:relative;user-select:none;overflow:hidden;}
+.cell .pos{display:block;font-size:11px;color:#64748b;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+.cell .w{display:block;font-size:13px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;}
+.cell.excluded{background:#f1f5f9;border-color:#e2e8f0;border-style:dashed;color:#94a3b8;cursor:default;}
+.cell.excluded .pos{color:#cbd5e1;}
+.cell.excluded .w{text-decoration:line-through;font-weight:400;}
+.cell:hover{outline:2px solid #93c5fd;outline-offset:1px;}
+.cell.hl{outline:3px solid #2563eb;outline-offset:1px;box-shadow:0 0 0 5px rgba(37,99,235,.15);transform:translateY(-1px);z-index:2;}
+.cell.dim{opacity:.15;}
+
+.groups{display:grid;gap:10px;}
+.gcard{border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;cursor:pointer;transition:all .15s;background:#fff;}
+.gcard:hover{border-color:#93c5fd;background:#f8fafc;}
+.gcard.active{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+.ghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;gap:8px;flex-wrap:wrap;}
+.gname{font-weight:700;display:flex;align-items:center;gap:6px;}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;}
+.gmeta{font-size:12px;color:#64748b;font-variant-numeric:tabular-nums;}
+.gitems{display:flex;flex-wrap:wrap;gap:6px;}
+.gitem{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:3px 8px;font-size:12px;display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums;}
+.gitem .p{color:#64748b;font-size:11px;white-space:nowrap;}
+.gitem .ww{font-weight:600;}
+
+.excluded-box{margin-top:12px;padding:10px 12px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;}
+.excluded-box h3{font-size:13px;margin:0 0 8px;color:#475569;font-weight:600;}
+.excluded-list{display:flex;flex-wrap:wrap;gap:6px;}
+.excluded-list .ei{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:3px 8px;font-size:12px;color:#64748b;font-variant-numeric:tabular-nums;}
+.excluded-list .ei b{color:#dc2626;}
+.empty{color:#94a3b8;font-size:13px;padding:24px;text-align:center;border:1px dashed #e2e8f0;border-radius:10px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>甲片称重排序分组工具</h1>
+  <div class="sub">输入称重数据 → 按重量排序 → 每 6 个一组 → 结果用「第几排第几个」标示原始位置</div>
+
+  <div class="layout">
+    <div class="panel">
+      <h2>① 输入重量数据</h2>
+      <textarea id="input" placeholder="按你称重的先后顺序输入，用空格 / 逗号 / 换行分隔。&#10;&#10;例如：&#10;12.35 12.41 12.28 12.55 12.33 ..."></textarea>
+
+      <div class="row">
+        <div class="field">
+          <label>每排 / 每组数量</label>
+          <input type="number" id="perGroup" value="6" min="1" max="50">
+        </div>
+        <div class="field">
+          <label>排除数量（留空＝自动）</label>
+          <input type="number" id="excludeCount" min="0" placeholder="自动">
+        </div>
+      </div>
+
+      <div class="hint" id="hint">尚未输入数据</div>
+
+      <button class="primary" id="btnGenerate">生成排序分组</button>
+      <div class="btns">
+        <button id="btnDemo">载入示例数据</button>
+        <button id="btnClear">清空</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="stat" id="stat"></div>
+
+      <h2 id="gridTitle">② 原始排布（每排 6 个，格子显示「第几排第几个」，点击可高亮它所在的分组）</h2>
+      <div class="grid" id="grid"><div class="empty">生成后显示</div></div>
+      <div id="excluded"></div>
+
+      <h2 style="margin-top:20px">③ 按重量排序分组结果（点击分组 → 高亮原始位置）</h2>
+      <div class="groups" id="groups"><div class="empty">生成后显示</div></div>
+
+      <div class="btns" style="margin-top:14px">
+        <button id="btnCopy">复制结果</button>
+        <button id="btnCsv">导出 CSV</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  const inputEl   = $('input');
+  const perEl     = $('perGroup');
+  const exclEl    = $('excludeCount');
+  const hintEl    = $('hint');
+  const gridEl    = $('grid');
+  const groupsEl  = $('groups');
+  const excludedEl= $('excluded');
+  const statEl    = $('stat');
+  const gridTitle = $('gridTitle');
+
+  let state = { items: [], groups: [], per: 6, selected: -1, colors: [] };
+
+  /* ---------- 工具函数 ---------- */
+  function parseNumbers(text){
+    const m = text.match(/\d+(?:\.\d+)?/g);
+    return m ? m.map(Number).filter(Number.isFinite) : [];
+  }
+  function fmt(n){ return String(Math.round(n * 1000) / 1000); }
+  function median(arr){
+    if(!arr.length) return 0;
+    const a = arr.slice().sort((x,y)=>x-y);
+    const m = Math.floor(a.length/2);
+    return a.length % 2 ? a[m] : (a[m-1]+a[m])/2;
+  }
+
+  /**
+   * 把称重顺序号 pos（从 1 开始）转换成「第几排第几个」
+   * 每排 per 个：排 = ceil(pos/per)，个 = ((pos-1)%per)+1
+   */
+  function posLabel(pos, per){
+    const row = Math.floor((pos - 1) / per) + 1;
+    const col = ((pos - 1) % per) + 1;
+    return {
+      row, col,
+      short: row + '排' + col,          // 紧凑写法：3排2
+      full:  '第' + row + '排第' + col + '个'
+    };
+  }
+
+  function toast(msg){
+    const t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;z-index:999;opacity:0;transition:opacity .2s;box-shadow:0 4px 16px rgba(0,0,0,.2);';
+    document.body.appendChild(t);
+    requestAnimationFrame(()=>{ t.style.opacity='1'; });
+    setTimeout(()=>{ t.style.opacity='0'; setTimeout(()=>t.remove(),250); }, 1600);
+  }
+
+  /* ---------- 提示信息 ---------- */
+  function updateHint(){
+    const nums = parseNumbers(inputEl.value);
+    const per = Math.max(1, parseInt(perEl.value) || 6);
+    const n = nums.length;
+    if(n === 0){ hintEl.textContent = '尚未识别到数据'; return; }
+
+    const raw = exclEl.value.trim();
+    let txt = `已识别 ${n} 个数据：${n} ÷ ${per} = ${Math.floor(n/per)} 组` + (n % per ? `，余 ${n%per} 个。` : '，正好整除。');
+
+    if(raw === ''){
+      const r = n % per;
+      txt += r
+        ? ` 将自动排除重量最极端的 ${r} 个 → 得到 ${Math.floor(n/per)} 组。`
+        : ` 无需排除。`;
+    } else {
+      const e = Math.min(n, Math.max(0, parseInt(raw) || 0));
+      const left = n - e;
+      txt += ` 手动排除 ${e} 个 → 剩余 ${left} 个，可组成 ${Math.floor(left/per)} 组` + (left % per ? `（另有 ${left%per} 个不足一组）` : '');
+    }
+    txt += ` 原始摆放按每排 ${per} 个计，位置写作「第几排第几个」。`;
+    hintEl.textContent = txt;
+  }
+
+  /* ---------- 核心：生成分组 ---------- */
+  function generate(){
+    const nums = parseNumbers(inputEl.value);
+    if(!nums.length){ alert('请先输入重量数据（用空格、逗号或换行分隔）'); return; }
+
+    const per = Math.max(1, parseInt(perEl.value) || 6);
+    const raw = exclEl.value.trim();
+    let exclCount = raw === '' ? (nums.length % per) : Math.max(0, parseInt(raw) || 0);
+    exclCount = Math.min(exclCount, nums.length);
+
+    // 1. 建立原始记录（pos = 称重顺序 / 原始位置）
+    const items = nums.map((w, i) => ({ pos: i + 1, w, excluded: false, group: -1 }));
+
+    // 2. 挑选被排除的：偏离中位数最大的
+    const med = median(nums);
+    const ranked = items.slice().sort((a,b) => Math.abs(b.w - med) - Math.abs(a.w - med) || b.w - a.w);
+    ranked.slice(0, exclCount).forEach(it => { it.excluded = true; });
+
+    // 3. 剩下的按重量升序排序
+    const active = items.filter(it => !it.excluded)
+                        .sort((a,b) => a.w - b.w || a.pos - b.pos);
+
+    // 4. 每 per 个一组
+    const groups = [];
+    for(let i = 0; i < active.length; i += per){
+      const chunk = active.slice(i, i + per);
+      const gi = groups.length;
+      chunk.forEach(it => { it.group = gi; });
+      groups.push(chunk);
+    }
+
+    // 5. 给每组分配颜色
+    const colors = groups.map((_, i) => {
+      const h = (i * 137.508) % 360;
+      return {
+        bg:     `hsl(${h.toFixed(0)},75%,92%)`,
+        border: `hsl(${h.toFixed(0)},60%,80%)`,
+        solid:  `hsl(${h.toFixed(0)},65%,55%)`
+      };
+    });
+
+    state = { items, groups, per, selected: -1, colors };
+    render();
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render(){
+    gridTitle.textContent = `② 原始排布（每排 ${state.per} 个，格子显示「第几排第几个」，点击可高亮它所在的分组）`;
+    renderStats();
+    renderGrid();
+    renderExcluded();
+    renderGroups();
+    applySelection();
+  }
+
+  function renderStats(){
+    const ex = state.items.filter(i => i.excluded).length;
+    statEl.innerHTML =
+      `<span class="chip">总数 <b>${state.items.length}</b> 个</span>` +
+      `<span class="chip">分组 <b>${state.groups.length}</b> 组</span>` +
+      `<span class="chip">每排 <b>${state.per}</b> 个</span>` +
+      `<span class="chip">已排除 <b>${ex}</b> 个</span>`;
+  }
+
+  function renderGrid(){
+    const { items, per, colors } = state;
+    gridEl.style.gridTemplateColumns = `repeat(${per}, minmax(0, 1fr))`;
+    gridEl.innerHTML = '';
+
+    items.forEach(it => {
+      const d = document.createElement('div');
+      const p = posLabel(it.pos, per);
+      d.className = 'cell';
+      d.dataset.pos = it.pos;
+      d.dataset.group = it.group;
+      d.title = `${p.full} · ${fmt(it.w)} g` + (it.excluded ? '（已排除）' : ` · 第${it.group+1}组`);
+
+      if(it.excluded){
+        d.classList.add('excluded');
+      } else {
+        const c = colors[it.group];
+        if(c){
+          d.style.background = c.bg;
+          d.style.borderColor = c.border;
+        }
+        d.addEventListener('click', () => selectGroup(it.group));
+      }
+
+      d.innerHTML = `<span class="pos">${p.short}</span><span class="w">${fmt(it.w)}</span>`;
+      gridEl.appendChild(d);
+    });
+  }
+
+  function renderExcluded(){
+    const ex = state.items.filter(i => i.excluded).sort((a,b) => a.pos - b.pos);
+    if(!ex.length){ excludedEl.innerHTML = ''; return; }
+    excludedEl.innerHTML = `
+      <div class="excluded-box">
+        <h3>已排除（重量偏差过大，不参与分组）：共 ${ex.length} 件</h3>
+        <div class="excluded-list">
+          ${ex.map(it => {
+            const p = posLabel(it.pos, state.per);
+            return `<span class="ei" title="${p.full}">${p.full}　<b>${fmt(it.w)}</b> g</span>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderGroups(){
+    if(!state.groups.length){
+      groupsEl.innerHTML = '<div class="empty">没有可分组的甲片</div>';
+      return;
+    }
+    groupsEl.innerHTML = '';
+    state.groups.forEach((grp, gi) => {
+      const c = state.colors[gi];
+      const ws = grp.map(it => it.w);
+      const min = Math.min(...ws), max = Math.max(...ws);
+      const sum = ws.reduce((a,b)=>a+b, 0);
+
+      const card = document.createElement('div');
+      card.className = 'gcard';
+      card.dataset.g = gi;
+      card.innerHTML = `
+        <div class="ghead">
+          <div class="gname"><span class="dot" style="background:${c.solid}"></span>第 ${gi+1} 组</div>
+          <div class="gmeta">${fmt(min)} ~ ${fmt(max)} g　|　总重 ${fmt(sum)} g</div>
+        </div>
+        <div class="gitems">
+          ${grp.map(it => {
+            const p = posLabel(it.pos, state.per);
+            return `<div class="gitem" title="${p.full}"><span class="p">${p.full}</span><span class="ww">${fmt(it.w)}</span></div>`;
+          }).join('')}
+        </div>`;
+      card.addEventListener('click', () => selectGroup(gi));
+      groupsEl.appendChild(card);
+    });
+  }
+
+  /* ---------- 交互：高亮 ---------- */
+  function selectGroup(g){
+    if(g < 0) return;
+    state.selected = (state.selected === g) ? -1 : g;
+    applySelection();
+    if(state.selected >= 0){
+      const card = groupsEl.querySelector(`.gcard[data-g="${state.selected}"]`);
+      if(card) card.scrollIntoView({ behavior:'smooth', block:'nearest' });
+    }
+  }
+
+  function applySelection(){
+    const s = state.selected;
+    gridEl.querySelectorAll('.cell').forEach(c => {
+      const g = parseInt(c.dataset.group, 10);
+      c.classList.remove('hl','dim');
+      if(s >= 0){
+        if(g === s) c.classList.add('hl');
+        else c.classList.add('dim');
+      }
+    });
+    groupsEl.querySelectorAll('.gcard').forEach(card => {
+      card.classList.toggle('active', parseInt(card.dataset.g, 10) === s);
+    });
+  }
+
+  /* ---------- 复制 / 导出 ---------- */
+  function buildText(){
+    const per = state.per;
+    const exList = state.items.filter(i => i.excluded).sort((a,b) => a.pos - b.pos);
+    let text = `甲片排序分组结果\n总数 ${state.items.length} 个 | 每排/每组 ${per} 个 | 共 ${state.groups.length} 组 | 排除 ${exList.length} 个\n位置以原始摆放的「第几排第几个」表示\n\n`;
+    state.groups.forEach((g, i) => {
+      const ws = g.map(it => it.w);
+      text += `【第 ${i+1} 组】${fmt(Math.min(...ws))} ~ ${fmt(Math.max(...ws))} g，总重 ${fmt(ws.reduce((a,b)=>a+b,0))} g\n`;
+      text += '  ' + g.map(it => {
+        const p = posLabel(it.pos, per);
+        return `${p.full}(${fmt(it.w)}g)`;
+      }).join('  ') + '\n';
+    });
+    if(exList.length){
+      text += `\n【已排除】\n  ` + exList.map(it => {
+        const p = posLabel(it.pos, per);
+        return `${p.full}(${fmt(it.w)}g)`;
+      }).join('  ') + '\n';
+    }
+    return text;
+  }
+
+  async function copyResult(){
+    if(!state.items.length){ alert('请先生成结果'); return; }
+    const text = buildText();
+    try{
+      await navigator.clipboard.writeText(text);
+      toast('已复制到剪贴板');
+    }catch(e){
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast('已复制到剪贴板');
+    }
+  }
+
+  function exportCSV(){
+    if(!state.items.length){ alert('请先生成结果'); return; }
+    const per = state.per;
+    const rows = [['排','个','原始位置','重量(g)','所属分组']];
+    state.items.slice().sort((a,b)=>a.pos-b.pos).forEach(it => {
+      const p = posLabel(it.pos, per);
+      rows.push([p.row, p.col, p.full, it.w, it.excluded ? '已排除' : `第${it.group+1}组`]);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\r\n');
+    const blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '甲片排序分组结果.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('已导出 CSV');
+  }
+
+  /* ---------- 示例数据 ---------- */
+  function loadDemo(){
+    const arr = [];
+    const outliers = [6, 43, 89];          // 3 个异常件（原始位置）
+    const big = [15.62, 8.94, 16.08];
+    for(let i = 0; i < 105; i++){
+      let w = 12 + Math.random() * 1.4;
+      const k = outliers.indexOf(i);
+      if(k >= 0) w = big[k];
+      arr.push(w.toFixed(2));
+    }
+    inputEl.value = arr.join(' ');
+    perEl.value = 6;
+    exclEl.value = '';
+    updateHint();
+    generate();
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  inputEl.addEventListener('input', updateHint);
+  perEl.addEventListener('input', updateHint);
+  exclEl.addEventListener('input', updateHint);
+
+  $('btnGenerate').addEventListener('click', generate);
+  $('btnDemo').addEventListener('click', loadDemo);
+  $('btnCopy').addEventListener('click', copyResult);
+  $('btnCsv').addEventListener('click', exportCSV);
+  $('btnClear').addEventListener('click', () => {
+    inputEl.value = '';
+    exclEl.value = '';
+    perEl.value = 6;
+    state = { items: [], groups: [], per: 6, selected: -1, colors: [] };
+    gridEl.style.gridTemplateColumns = '';
+    gridEl.innerHTML = '<div class="empty">生成后显示</div>';
+    groupsEl.innerHTML = '<div class="empty">生成后显示</div>';
+    excludedEl.innerHTML = '';
+    statEl.innerHTML = '';
+    gridTitle.textContent = '② 原始排布（每排 6 个，格子显示「第几排第几个」，点击可高亮它所在的分组）';
+    updateHint();
+  });
+
+  updateHint();
+})();
+</script>
+</body>
+</html>
